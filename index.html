@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07090c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RepVision">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>RepVision</title>
+<link rel="stylesheet" href="app.css">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<section id="home" class="view page">
+  <header class="pagehead">
+    <h1>RepVision</h1>
+    <p id="homeStats" class="sub">Your AI form coach</p>
+  </header>
+  <div id="installHint" class="hint" hidden>
+    <strong>Install it like an app:</strong> tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. This keeps your workouts and records saved.
+  </div>
+  <h2 class="label">Pick an exercise</h2>
+  <div id="exGrid" class="grid"></div>
+  <div class="card how">
+    <h3>How it works</h3>
+    <p>Prop your phone up, step back until your whole body is in frame, and lift. RepVision counts every rep, grades your form, talks you through the set and saves your records. Use <b>Live on TV</b> to put the workout on a big screen.</p>
+  </div>
+</section>
+
+<!-- ============ WORKOUT ============ -->
+<section id="workout" class="view" hidden>
+  <div class="stage">
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="shade"></div>
+  </div>
+  <div class="hud-top">
+    <button class="round" id="closeWorkout" aria-label="Close">✕</button>
+    <div class="titleblock"><div id="wTitle" class="wtitle">Squat</div><div id="wSub" class="wsub">Ready</div></div>
+    <span id="liveBadge" class="badge" hidden>TV</span>
+    <button class="round" id="flipCam" aria-label="Switch camera">⟲</button>
+  </div>
+  <div id="hudLive" class="hud-live" hidden>
+    <div class="hud-left">
+      <div id="statusPill" class="pill good">Form looks good</div>
+      <div id="issueList"></div>
+      <div id="coachLine" class="coachline" hidden></div>
+    </div>
+    <div class="hud-right">
+      <div class="ring">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track"/><circle id="ringArc" cx="50" cy="50" r="44" class="arc"/></svg>
+        <div class="ringnum"><b id="repNum">0</b><span id="repOf">of 8</span></div>
+      </div>
+      <div id="togo" class="togo">8 to go</div>
+      <div id="partials" class="small warn"></div>
+      <div id="lastQ" class="small"></div>
+    </div>
+  </div>
+  <div id="bigCount" class="bigcount" hidden></div>
+  <div id="alertBox" class="alertbox" hidden></div>
+  <div id="panel" class="panel"></div>
+  <div id="loading" class="loading"><div class="spinner"></div><p id="loadingText">Loading the pose model…</p></div>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section id="history" class="view page" hidden>
+  <header class="pagehead"><h1>History</h1></header>
+  <div id="historyList"></div>
+</section>
+
+<!-- ============ RECORDS ============ -->
+<section id="records" class="view page" hidden>
+  <header class="pagehead"><h1>Personal records</h1></header>
+  <div id="recordsList"></div>
+</section>
+
+<!-- ============ LIVE ON TV (phone side) ============ -->
+<section id="live" class="view page" hidden>
+  <header class="pagehead"><h1>Live on TV</h1><p class="sub">Show your workout live on a TV, laptop or tablet.</p></header>
+  <div class="card">
+    <h3>Option 1 · Any screen with a web browser</h3>
+    <p>On the TV or laptop, open this address. Your live camera, rep count, countdown, form warnings and safety alerts appear there in real time.</p>
+    <div id="tvLink" class="tvlink">…</div>
+    <p class="sub">Or open the site's address on the TV and type the code <b id="tvCode" class="code">-----</b></p>
+    <div id="qr" class="qr"></div>
+    <p id="liveStatus" class="sub">Starting…</p>
+    <div class="row"><button class="btn ghost" id="copyLink">Copy link</button></div>
+  </div>
+  <div class="card">
+    <h3>Option 2 · AirPlay screen mirroring</h3>
+    <p>With an Apple TV or AirPlay TV: swipe down from the top-right corner of your iPhone, tap <b>Screen Mirroring</b> and choose your TV. Turn your phone sideways for a bigger view.</p>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="settings" class="view page" hidden>
+  <header class="pagehead"><h1>Settings</h1></header>
+  <div class="card form">
+    <label class="field"><span>Weight unit</span><select id="setUnit"><option value="kg">kg</option><option value="lb">lb</option></select></label>
+    <label class="field"><span>Voice coach</span><input type="checkbox" id="setVoice" role="switch"></label>
+    <label class="field"><span>Coaching style</span><select id="setStyle"><option value="calm">Calm</option><option value="hype">Hype</option><option value="drill">Drill sergeant</option></select></label>
+    <label class="field"><span>Rest between sets</span><select id="setRest"></select></label>
+    <label class="field"><span>Tracking model</span><select id="setModel"><option value="lite">Fast</option><option value="full">Accurate</option></select></label>
+  </div>
+  <div class="card">
+    <h3>Your data</h3>
+    <p class="sub">Everything is stored only on this phone. Make a backup now and then.</p>
+    <div class="row wrap">
+      <button class="btn ghost" id="exportBtn">Save backup file</button>
+      <label class="btn ghost">Restore backup<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+      <button class="btn danger" id="clearBtn">Delete all data</button>
+    </div>
+    <p id="dataMsg" class="sub"></p>
+  </div>
+  <div class="card">
+    <h3>Safety</h3>
+    <p class="sub">RepVision gives automated feedback from a single camera. It can't see everything (like a rounded back or your grip) and doesn't replace a qualified coach or medical advice. Use safeties or a spotter for heavy lifts, and stop if you feel pain.</p>
+  </div>
+</section>
+
+<!-- ============ TV VIEWER (runs on the TV) ============ -->
+<section id="tv" class="view tv" hidden>
+  <div class="tv-media"><video id="tvVideo" playsinline muted autoplay></video><canvas id="tvCanvas"></canvas></div>
+  <div class="tv-info">
+    <div class="tv-head"><div id="tvEx" class="tv-ex">RepVision</div><div id="tvMeta" class="tv-meta"></div></div>
+    <div class="tv-count">
+      <div class="ring tv-ring">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track"/><circle id="tvArc" cx="50" cy="50" r="44" class="arc"/></svg>
+        <div class="ringnum"><b id="tvReps">0</b><span id="tvOf"></span></div>
+      </div>
+      <div><div id="tvTogo" class="tv-togo">Waiting for phone</div><div id="tvSub" class="tv-sub"></div></div>
+    </div>
+    <div class="qbar"><div id="tvQ"></div></div>
+    <div id="tvStatus" class="pill good tv-pill">Form looks good</div>
+    <div id="tvIssues" class="tv-issues"></div>
+    <div id="tvCoach" class="tv-coach"></div>
+    <div id="tvRest" class="tv-rest"></div>
+  </div>
+  <div id="tvAlert" class="tv-alert" hidden></div>
+  <div id="tvPR" class="tv-pr" hidden></div>
+  <div id="tvConn" class="tv-conn">connecting…</div>
+  <form id="tvJoin" class="tv-join" hidden>
+    <h2>RepVision Live</h2>
+    <p>Type the code shown in the <b>Live on TV</b> tab on your phone.</p>
+    <input id="tvCodeInput" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
+    <button class="btn" type="submit">Connect</button>
+  </form>
+</section>
+
+<nav id="tabs" class="tabs">
+  <button data-view="home" class="on">Train</button>
+  <button data-view="history">History</button>
+  <button data-view="records">Records</button>
+  <button data-view="live">Live on TV</button>
+  <button data-view="settings">Settings</button>
+</nav>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -31,10 +31,10 @@ button, select, input { font: inherit; color: inherit; }
 .tabs button.on { color: var(--accent); }
 
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.ex { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px; min-height: 150px;
+.ex { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; min-height: 122px;
   display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
 .ex:active { transform: scale(.98); background: var(--panel2); }
-.ex svg { width: 52px; height: 52px; margin-bottom: 4px; }
+.ex svg { width: 44px; height: 44px; margin-bottom: 4px; }
 .ex .n { font-size: 18px; font-weight: 700; }
 .ex .d { font-size: 13px; color: var(--mute); }
 .ex .best { margin-top: auto; font-size: 13px; color: var(--accent); font-weight: 600; }
@@ -53,6 +53,7 @@ button, select, input { font: inherit; color: inherit; }
 .form .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .form .field:last-child { border-bottom: 0; }
 select { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 16px; }
+input[type=number] { width: 92px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 16px; text-align: right; -webkit-user-select: text; user-select: text; }
 input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--accent); }
 
 /* ---------- workout ---------- */

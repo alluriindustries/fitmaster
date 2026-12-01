@@ -73,3 +73,80 @@ test('coach counts down and pushes past target when fast', () => {
   assert.match(C.coachAfterRep(rep, 8, 8, 1.1, 'hype')[1].text, /one more/);
   assert.match(C.coachAfterRep(rep, 8, 8, 1.6, 'hype')[1].text, /Rack it/);
 });
+
+// ---------- SX2 exercise library ----------
+const blank = () => Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, v: 0 }));
+const put = (pts, i, x, y, v = 0.95) => { pts[i] = { x, y, v }; };
+const polar = (o, len, deg) => ({ x: o.x + len * Math.cos(deg * Math.PI / 180), y: o.y + len * Math.sin(deg * Math.PI / 180) });
+
+test('every exercise is fully defined', () => {
+  for (const [k, e] of Object.entries(C.EXERCISES)) {
+    assert.ok(e.name && C.GROUPS[e.group] && e.motion && typeof e.angle === 'function' && e.tip && e.stuckMsg, k);
+    for (const [name] of e.checks) assert.ok(name, k);
+    if (e.miss) assert.ok(C.ISSUES[e.miss], `${k} miss issue`);
+  }
+  assert.ok(Object.keys(C.EXERCISES).length >= 20);
+});
+
+/** Front-view standing pose with both arms raised to `deg` from the body (lateral raise). */
+function raisePose(deg) {
+  const pts = blank();
+  for (const [sh, el, hip, dir] of [[11, 13, 23, -1], [12, 14, 24, 1]]) {
+    const s = { x: 0.5 + dir * 0.1, y: 0.35 }; put(pts, sh, s.x, s.y); put(pts, hip, 0.5 + dir * 0.08, 0.6);
+    const e = polar(s, 0.15, dir > 0 ? 90 - deg : 90 + deg); put(pts, el, e.x, e.y);
+  }
+  return { pts };
+}
+test('lateral raise counts from shoulder abduction', () => {
+  assert.ok(Math.abs(C.shoulderAbduction(raisePose(80), 'left') - 80) < 6); // hips sit slightly inside the shoulders
+  const c = new C.RepCounter(C.EXERCISES.lateralRaise.motion);
+  let t = 0; const run = (a, b) => { for (let i = 0; i <= 30; i++) { c.update(C.EXERCISES.lateralRaise.angle(raisePose(a + (b - a) * i / 30)), t); t += 1 / 30; } };
+  run(15, 15); run(15, 88); run(88, 15); run(15, 60); run(60, 15);
+  assert.equal(c.full, 1); assert.equal(c.partial, 1);
+});
+
+test('cable fly counts from hand spread', () => {
+  const pose = (spread) => { const pts = blank(); put(pts, 11, 0.4, 0.3); put(pts, 12, 0.6, 0.3); put(pts, 15, 0.5 - spread * 0.1, 0.35); put(pts, 16, 0.5 + spread * 0.1, 0.35); return { pts }; };
+  const c = new C.RepCounter(C.EXERCISES.cableFly.motion); let t = 0;
+  const run = (a, b) => { for (let i = 0; i <= 30; i++) { c.update(C.EXERCISES.cableFly.angle(pose(a + (b - a) * i / 30)), t); t += 1 / 30; } };
+  run(2.6, 2.6); run(2.6, 0.4); run(0.4, 2.6);
+  assert.equal(c.full, 1);
+});
+
+/** Side view lying on a bench: shoulder→hip horizontal, arm pressing up with elbow angle `el`. */
+function benchPose(el, hipLift = 0) {
+  const pts = blank();
+  const sh = { x: 0.35, y: 0.6 }, hip = { x: 0.6, y: 0.6 - hipLift }, knee = { x: 0.78, y: 0.55 }, ank = { x: 0.82, y: 0.75 };
+  const elb = polar(sh, 0.12, 180 + 80); const wr = polar(elb, 0.12, 180 + 80 + (180 - el) * -1 + 180 - 180);
+  for (const [l, r, p] of [[11, 12, sh], [23, 24, hip], [25, 26, knee], [27, 28, ank], [13, 14, elb]]) { put(pts, l, p.x, p.y); put(pts, r, p.x, p.y, 0.6); }
+  // place the wrist so the elbow angle is exactly `el`
+  const a = Math.atan2(sh.y - elb.y, sh.x - elb.x) + (el * Math.PI / 180);
+  put(pts, 15, elb.x + 0.12 * Math.cos(a), elb.y + 0.12 * Math.sin(a)); put(pts, 16, elb.x + 0.12 * Math.cos(a), elb.y + 0.12 * Math.sin(a), 0.6);
+  return { pts };
+}
+test('Smith bench counts reps and flags hips lifting off the bench', () => {
+  assert.ok(Math.abs(C.elbowAngle(benchPose(120), 'left') - 120) < 1);
+  const ex = C.EXERCISES.smithBench, c = new C.RepCounter(ex.motion); let t = 0;
+  const run = (a, b) => { for (let i = 0; i <= 30; i++) { c.update(ex.angle(benchPose(a + (b - a) * i / 30)), t); t += 1 / 30; } };
+  run(170, 170); for (let r = 0; r < 3; r++) { run(170, 80); run(80, 170); }
+  assert.equal(c.full, 3);
+  const fa = new C.FormAnalyzer('smithBench'); let active = [];
+  for (let i = 0; i < 8; i++) active = fa.analyse({ t: i, pts: benchPose(110, 0.08).pts }, 'first', 0.5);
+  assert.ok(active.includes('buttLift'));
+  const ok = new C.FormAnalyzer('smithBench'); for (let i = 0; i < 8; i++) active = ok.analyse({ t: i, pts: benchPose(110).pts }, 'first', 0.5);
+  assert.ok(!active.includes('buttLift'));
+});
+
+test('pull-up with added weight: no one-rep-max record, heaviest still tracked', () => {
+  const reps = Array.from({ length: 5 }, (_, i) => ({ index: i + 1, full: true, conc: 1, ecc: 1, rom: 70, issues: [], quality: 0.9 }));
+  const set = { ex: 'pullup', weight: 10, unit: 'kg', target: 5, reps }, sum = C.summarize(set);
+  const types = C.newRecords(set, sum, {}, 'added').map((p) => p.type);
+  assert.ok(types.includes('heaviest') && !types.includes('e1rm'));
+  assert.equal(C.recommend(set, sum).weight, 12.5);
+});
+
+test('safety uses the Smith bail-out advice', () => {
+  const m = new C.SafetyMonitor('smithSquat');
+  const warn = m.preSet(100, 105, 3);
+  assert.match(warn[0].message, /safety stops/);
+});

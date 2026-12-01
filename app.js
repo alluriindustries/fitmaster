@@ -18,7 +18,9 @@ const store = {
   set(k, v) { try { localStorage.setItem('rv.' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const genCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
-const settings = Object.assign({ unit: 'kg', voice: true, style: 'hype', rest: 120, model: 'lite', code: genCode() }, store.get('settings', {}));
+// Bar weights: the SX2's Smith bar is counterbalanced (MAXUM lists its effective weight as 8.6 lb); a standard barbell is 20 kg / 45 lb.
+const settings = Object.assign({ unit: 'kg', voice: true, style: 'hype', rest: 120, model: 'lite', code: genCode(),
+  smithBar: { kg: 3.9, lb: 8.6 }, barbell: { kg: 20, lb: 45 } }, store.get('settings', {}));
 store.set('settings', settings);
 let data = store.get('data', { sets: [], prs: [] });
 const saveData = () => store.set('data', data);
@@ -66,13 +68,27 @@ function showCoach(text) {
 
 // ---------- Workout state ----------
 const W = {
-  ex: 'squat', weight: 60, target: 8, mode: 'idle', setNo: 0, countdown: 0,
+  ex: 'smithSquat', weight: 60, plates: 40, target: 8, mode: 'idle', setNo: 0, countdown: 0,
   counter: null, form: null, safety: null, reps: [], active: [], alert: null, preWarn: [], coach: null,
   rest: null, frame: null, inFrame: false, visible: false, lastSeen: 0, lastRep: 0,
   result: null, prBanner: null, facing: 'user', stream: null,
 };
 let landmarker = null, modelPromise = null, raf = null, lastVideoTime = -1, wakeLock = null, restTimer = null, countdownTimers = [];
 const cam = $('#cam'), overlay = $('#overlay');
+
+// ---------- Load: plates + bar (Smith/barbell), cable stack, or added weight on bodyweight moves ----------
+const def = () => C.EXERCISES[W.ex];
+function barWeight(ex = W.ex) {
+  const g = C.EXERCISES[ex].group;
+  return C.EXERCISES[ex].load !== 'plates' ? 0 : (g === 'smith' ? settings.smithBar : settings.barbell)[settings.unit] ?? 0;
+}
+function syncWeight() { W.weight = Math.round((W.plates + barWeight()) * 10) / 10; }
+function loadText(weight = W.weight, ex = W.ex, unit = settings.unit) {
+  const e = C.EXERCISES[ex];
+  if (e.load === 'added') return weight > 0 ? `Bodyweight + ${C.fmt(weight)} ${unit}` : 'Bodyweight';
+  if (e.load === 'stack') return `${C.fmt(weight)} ${unit} on the stack`;
+  return `${C.fmt(weight)} ${unit}`;
+}
 
 function resetEngines() {
   const ex = C.EXERCISES[W.ex];
@@ -85,8 +101,15 @@ function resetEngines() {
 async function openWorkout(ex) {
   W.ex = ex; W.setNo = 0; W.mode = 'idle'; W.result = null; W.prBanner = null;
   const last = lastSet(ex);
-  if (last) { W.weight = Math.round(C.toUnit(last.weight, last.unit, settings.unit) * 2) / 2; W.target = last.target; }
-  else { W.weight = C.EXERCISES[ex].bodyweight ? 0 : (settings.unit === 'kg' ? 20 : 45); W.target = 8; }
+  const e = C.EXERCISES[ex], kg = settings.unit === 'kg';
+  if (last) {
+    W.plates = Math.round(C.toUnit(last.plates ?? Math.max(0, last.weight - barWeight(ex)), last.unit, settings.unit) * 2) / 2;
+    W.target = last.target;
+  } else {
+    W.plates = e.load === 'added' ? 0 : e.load === 'stack' ? (kg ? 15 : 30) : (kg ? 20 : 45);
+    W.target = e.load === 'added' ? 10 : 8;
+  }
+  syncWeight();
   resetEngines();
   show('workout');
   $('#wTitle').textContent = C.EXERCISES[ex].name;
@@ -246,7 +269,7 @@ function bigCount(n) {
 
 function endSet() {
   if (W.mode !== 'lifting') return;
-  const set = { id: Date.now(), ex: W.ex, weight: W.weight, unit: settings.unit, target: W.target, date: new Date().toISOString(),
+  const set = { id: Date.now(), ex: W.ex, weight: W.weight, plates: W.plates, unit: settings.unit, target: W.target, date: new Date().toISOString(),
     reps: W.reps.map((r) => ({ i: r.index, full: r.full, q: +r.quality.toFixed(2), conc: +r.conc.toFixed(2), ecc: +r.ecc.toFixed(2), rom: Math.round(r.rom), issues: r.issues })) };
   const sum = C.summarize(W.reps.length ? { weight: W.weight, reps: W.reps } : { weight: 0, reps: [] });
   W.active = []; W.alert = null;
@@ -255,7 +278,7 @@ function endSet() {
     W.mode = 'idle'; W.setNo = Math.max(0, W.setNo - 1); renderPanel(); updateHUD(); publish(true); return;
   }
   set.sum = { full: sum.fullReps, partials: sum.partials, q: +sum.quality.toFixed(2), e1rm: +sum.e1rm.toFixed(1), vloss: +sum.vloss.toFixed(2) };
-  const prs = C.newRecords({ weight: W.weight }, sum, bests(W.ex, settings.unit));
+  const prs = C.newRecords({ weight: W.weight }, sum, bests(W.ex, settings.unit), def().load);
   data.sets.push(set);
   for (const p of prs) data.prs.push({ ex: W.ex, type: p.type, value: p.value, unit: settings.unit, date: set.date, previous: p.previous });
   const saved = saveData();
@@ -279,7 +302,7 @@ function startRest() {
     if (W.rest === 10) voice.say('Ten seconds. Get set.', 1, 'rest10');
     if (W.rest <= 0) {
       stopRest(); W.prBanner = null;
-      voice.say(`Rest's over. Next set: ${W.weight > 0 ? `${C.fmt(W.weight)} ${settings.unit} for ` : ''}${W.target} reps. Let's go!`, 1, 'restover');
+      voice.say(`Rest's over. Next set: ${W.weight > 0 ? `${loadText()}, ` : ''}${W.target} reps. Let's go!`, 1, 'restover');
     }
     const r = $('#restLeft'); if (r) r.textContent = restText();
     publish(true);
@@ -310,7 +333,7 @@ const togoText = (remaining) => remaining > 1 ? `${remaining} to go` : remaining
 function updateHUD() {
   const lifting = W.mode === 'lifting';
   $('#hudLive').hidden = !lifting;
-  $('#wSub').textContent = W.setNo ? `Set ${W.setNo}${W.weight > 0 ? ` · ${C.fmt(W.weight)} ${settings.unit}` : ''}` : 'Ready';
+  $('#wSub').textContent = `${W.setNo ? `Set ${W.setNo} · ` : ''}${loadText()}`;
   const alertBox = $('#alertBox');
   alertBox.hidden = !W.alert;
   if (W.alert) { alertBox.textContent = W.alert.message; alertBox.className = 'alertbox' + (W.alert.sev === 2 ? '' : ' w'); }
@@ -335,6 +358,10 @@ function updateHUD() {
 function stepper(id, title, value) {
   return `<div class="stepper"><div class="t">${title}</div><div class="c"><button data-step="${id}" data-d="-1" aria-label="Less">−</button><span class="v">${value}</span><button data-step="${id}" data-d="1" aria-label="More">+</button></div></div>`;
 }
+function loadLabel() {
+  const u = settings.unit, l = def().load;
+  return l === 'plates' ? `Plates, both sides (${u})` : l === 'stack' ? `Stack (${u})` : `Added weight (${u})`;
+}
 function renderPanel() {
   const p = $('#panel'), ex = C.EXERCISES[W.ex];
   if (W.mode === 'lifting') { p.innerHTML = '<button class="btn red wide" data-act="end">End set</button>'; return; }
@@ -346,7 +373,7 @@ function renderPanel() {
     const { sum, prs, rec, saved } = W.result;
     const arrow = rec.action === 'up' ? ['↑', COLORS.good] : rec.action === 'down' ? ['↓', COLORS.warning] : ['=', '#5ab4ff'];
     p.innerHTML = `
-      <div class="sumtop"><div><div class="big">${sum.fullReps} reps</div><div class="sub">${W.weight > 0 ? `at ${C.fmt(W.weight)} ${settings.unit}` : 'Bodyweight'}${sum.partials ? ` · ${sum.partials} partial` : ''}</div></div>
+      <div class="sumtop"><div><div class="big">${sum.fullReps} reps</div><div class="sub">${esc(loadText())}${sum.partials ? ` · ${sum.partials} partial` : ''}</div></div>
         <div style="text-align:right"><div class="big" style="color:${qColor(sum.quality)}">${Math.round(sum.quality * 100)}%</div><div class="sub">form score</div></div></div>
       <div class="strip">${W.reps.map((r) => `<i style="height:${Math.max(15, r.quality * 100)}%;background:${r.full ? qColor(r.quality) : 'transparent'};border:${r.full ? 0 : `2px solid ${qColor(r.quality)}`}"></i>`).join('')}</div>
       ${prs.map((x) => `<div class="pr-line">New record · ${esc(C.PR_TYPES[x.type])}: ${esc(prText(x))}</div>`).join('')}
@@ -359,7 +386,8 @@ function renderPanel() {
     ? '<div class="frame-msg ok">You\'re in frame. Good to go.</div>'
     : `<div class="frame-msg">${W.visible ? 'Step back so your whole body is in frame.' : esc(ex.tip)}</div>`;
   p.innerHTML = frame +
-    `<div class="steppers">${stepper('w', `Weight (${settings.unit})`, W.weight === 0 ? 'Body' : C.fmt(W.weight))}${stepper('r', 'Target reps', W.target)}</div>` +
+    `<div class="steppers">${stepper('w', loadLabel(), def().load === 'added' && W.plates === 0 ? 'None' : C.fmt(W.plates))}${stepper('r', 'Target reps', W.target)}</div>` +
+    (def().load === 'plates' ? `<div class="sub" style="margin:-4px 2px 0">Total ${C.fmt(W.weight)} ${settings.unit}, including the ${def().group === 'smith' ? 'Smith bar' : 'barbell'} (${C.fmt(barWeight())} ${settings.unit}). Change bar weights in Settings.</div>` : '') +
     '<button class="btn wide" data-act="start">Start set</button>';
 }
 
@@ -367,15 +395,15 @@ $('#panel').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.step) {
     const d = +b.dataset.d;
-    if (b.dataset.step === 'w') W.weight = Math.max(0, W.weight + d * C.increment(settings.unit, false));
+    if (b.dataset.step === 'w') { W.plates = Math.max(0, W.plates + d * C.increment(settings.unit, false, def().load)); syncWeight(); }
     else W.target = Math.min(50, Math.max(1, W.target + d));
-    renderPanel(); return;
+    renderPanel(); updateHUD(); return;
   }
   const act = b.dataset.act;
   if (act === 'start') beginSet();
   else if (act === 'end') endSet();
   else if (act === 'cancel') cancelCountdown();
-  else if (act === 'apply' && W.result) { W.weight = W.result.rec.weight; W.target = W.result.rec.reps; W.result.rec.action = 'hold'; renderPanel(); updateHUD(); }
+  else if (act === 'apply' && W.result) { W.plates = Math.max(0, W.result.rec.weight - barWeight()); syncWeight(); W.target = W.result.rec.reps; W.result.rec.action = 'hold'; renderPanel(); updateHUD(); }
 });
 $('#closeWorkout').addEventListener('click', closeWorkout);
 $('#flipCam').addEventListener('click', async () => { W.facing = W.facing === 'user' ? 'environment' : 'user'; await startCamera(); });
@@ -384,7 +412,7 @@ $('#flipCam').addEventListener('click', async () => { W.facing = W.facing === 'u
 function snapshot() {
   const c = W.counter, f = W.frame;
   return {
-    ex: C.EXERCISES[W.ex].name, meta: [W.weight > 0 ? `${C.fmt(W.weight)} ${settings.unit}` : 'Bodyweight', W.setNo ? `Set ${W.setNo}` : ''].filter(Boolean).join(' · '),
+    ex: C.EXERCISES[W.ex].name, meta: [loadText(), W.setNo ? `Set ${W.setNo}` : ''].filter(Boolean).join(' · '),
     mode: W.mode, countdown: W.countdown, reps: c?.full ?? 0, target: W.target, partials: c?.partial ?? 0,
     progress: W.mode === 'lifting' ? +(c?.progress ?? 0).toFixed(3) : 0,
     q: W.reps.filter((r) => r.full).at(-1)?.quality ?? null, status: formStatus(),
@@ -453,25 +481,41 @@ $('#copyLink').addEventListener('click', async (e) => {
 });
 
 // ---------- Home, history, records, settings ----------
+// Little movement pictograms, 60×60, drawn as strokes.
 const ICONS = {
   squat: 'M30 8a4 4 0 1 0 .1 0M30 16l-6 14 10 4-4 14M24 30l-10 2M16 22h28',
-  pushup: 'M8 30a4 4 0 1 0 .1 0M12 31l24 3 14 2M14 32v12M36 34v10',
-  curl: 'M30 6a4 4 0 1 0 .1 0M30 14v18l-4 18M30 32l4 18M30 18l-6 10 4-10M38 20l-4 8M22 26h8',
+  bench: 'M8 44h44M14 36a4 4 0 1 0 .1 0M18 38h22l6 8M24 38l2-12M32 38l2-12M18 26h24',
   press: 'M30 12a4 4 0 1 0 .1 0M30 20v16l-4 16M30 36l4 16M30 22l-8-4v-12M30 22l8-4v-12M16 6h28',
-  deadlift: 'M44 14a4 4 0 1 0 .1 0M40 20l-18 8 10 6-2 16M22 28l-2 10M18 46h28M32 34l0 12',
+  hinge: 'M44 14a4 4 0 1 0 .1 0M40 20l-18 8 10 6-2 16M22 28l-2 10M18 46h28M32 34l0 12',
+  row: 'M46 16a4 4 0 1 0 .1 0M42 21l-20 8 8 6v15M22 29l-4 12M34 25l-4 10 8 2M28 37h16',
   lunge: 'M28 6a4 4 0 1 0 .1 0M28 14v18l12 4 0 14M28 32l-12 6-2 12',
+  thrust: 'M6 46h48M12 34a4 4 0 1 0 .1 0M16 36l14-10 10 4 4 16M26 30v-6M20 24h20',
+  curl: 'M30 6a4 4 0 1 0 .1 0M30 14v18l-4 18M30 32l4 18M30 18l-6 10 4-10M38 20l-4 8M22 26h8',
+  pushdown: 'M38 4v20M30 10a4 4 0 1 0 .1 0M30 18v16l-4 16M30 34l4 16M30 20l-4 8 10 4M36 32h6',
+  pull: 'M10 8h40M22 8l4 12M38 8l-4 12M30 24a4 4 0 1 0 .1 0M30 30v12l-4 12M30 42l4 12M26 20l4 6 4-6',
+  fly: 'M30 10a4 4 0 1 0 .1 0M30 18v20l-5 14M30 38l5 14M30 22l-14 2M30 22l14 2M8 12l8 12M52 12l-8 12',
+  raise: 'M30 10a4 4 0 1 0 .1 0M30 18v20l-5 14M30 38l5 14M30 22l-16-4M30 22l16-4M10 32l4-14M50 32l-4-14',
+  dip: 'M10 24h14M36 24h14M30 10a4 4 0 1 0 .1 0M30 18v16l-6 4v12M24 24l6 2 6-2',
+  pushup: 'M8 30a4 4 0 1 0 .1 0M12 31l24 3 14 2M14 32v12M36 34v10',
 };
+function exCard(k) {
+  const e = C.EXERCISES[k], b = bests(k, settings.unit), last = lastSet(k);
+  const best = b.e1rm ? `Best est. max ${C.fmt(Math.round(b.e1rm))} ${settings.unit}` : last ? `Last: ${last.sum.full} reps` : '';
+  return `<button class="ex" data-ex="${k}"><svg viewBox="0 0 60 60" fill="none" stroke="#3ddc84" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[e.icon]}"/></svg>
+    <span class="n">${e.name}</span><span class="d">${e.view === 'side' ? 'Camera side-on' : 'Face the camera'}</span><span class="best">${esc(best)}</span></button>`;
+}
 function renderHome() {
   const today = data.sets.filter((s) => new Date(s.date).toDateString() === new Date().toDateString());
   $('#homeStats').textContent = today.length
     ? `Today: ${today.length} set${today.length > 1 ? 's' : ''}, ${today.reduce((a, s) => a + s.sum.full, 0)} reps`
     : data.sets.length ? `${data.sets.length} sets logged so far` : 'Your AI form coach';
-  $('#exGrid').innerHTML = Object.entries(C.EXERCISES).map(([k, e]) => {
-    const b = bests(k, settings.unit), last = lastSet(k);
-    const best = b.e1rm ? `Best est. max ${C.fmt(Math.round(b.e1rm))} ${settings.unit}` : last ? `Last: ${last.sum.full} reps` : '';
-    return `<button class="ex" data-ex="${k}"><svg viewBox="0 0 60 60" fill="none" stroke="#3ddc84" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[k]}"/></svg>
-      <span class="n">${e.name}</span><span class="d">${e.view === 'side' ? 'Camera side-on' : 'Face the camera'}</span><span class="best">${esc(best)}</span></button>`;
-  }).join('');
+  const recent = [...new Set(data.sets.slice().reverse().map((s) => s.ex))].filter((k) => C.EXERCISES[k]).slice(0, 4);
+  let html = recent.length ? `<h2 class="label">Recent</h2><div class="grid">${recent.map(exCard).join('')}</div>` : '';
+  for (const [g, title] of Object.entries(C.GROUPS)) {
+    const keys = Object.keys(C.EXERCISES).filter((k) => C.EXERCISES[k].group === g);
+    html += `<h2 class="label">${title}</h2><div class="grid">${keys.map(exCard).join('')}</div>`;
+  }
+  $('#exGrid').innerHTML = html;
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('#installHint').hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent);
 }
@@ -490,11 +534,11 @@ function renderHistory() {
       return `<div class="fb ${i.sev === 2 ? 'd' : ''}"><b>${esc(i.title)}</b> (${counts[k]}×). ${esc(i.cue)}${i.note ? `<div class="sub">${esc(i.note)}</div>` : ''}</div>`;
     }).join('');
     html += `<details class="set"><summary><div><div class="n">${esc(C.EXERCISES[s.ex]?.name ?? s.ex)}</div>
-      <div class="m">${s.weight > 0 ? `${C.fmt(s.weight)} ${esc(s.unit)} × ${s.sum.full}` : `${s.sum.full} reps`} · ${new Date(s.date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</div></div>
+      <div class="m">${esc(C.EXERCISES[s.ex] ? loadText(s.weight, s.ex, s.unit) : `${C.fmt(s.weight)} ${s.unit}`)} × ${s.sum.full} · ${new Date(s.date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</div></div>
       <div class="score" style="color:${qColor(s.sum.q)}">${Math.round(s.sum.q * 100)}%</div></summary>
       <div class="detail">
         <div class="kv"><span>Reps</span><div>${s.sum.full} of ${s.target}${s.sum.partials ? ` (+${s.sum.partials} partial)` : ''}</div>
-          ${s.weight > 0 ? `<span>Est. max</span><div>${C.fmt(Math.round(s.sum.e1rm))} ${esc(s.unit)}</div>` : ''}
+          ${s.weight > 0 && C.EXERCISES[s.ex]?.load !== 'added' ? `<span>Est. max</span><div>${C.fmt(Math.round(s.sum.e1rm))} ${esc(s.unit)}</div>` : ''}
           <span>Speed loss</span><div>${Math.max(0, Math.round((s.sum.vloss - 1) * 100))}%</div></div>
         <div class="strip">${s.reps.map((r) => `<i title="Rep ${r.i}" style="height:${Math.max(15, r.q * 100)}%;background:${r.full ? qColor(r.q) : 'transparent'};border:${r.full ? 0 : `2px solid ${qColor(r.q)}`}"></i>`).join('')}</div>
         ${fb || '<div class="sub">No form issues flagged. Clean set.</div>'}
@@ -534,6 +578,9 @@ function renderRecords() {
 }
 
 function renderSettings() {
+  const u = settings.unit;
+  $('#barUnits').textContent = u; $('#barUnits2').textContent = u;
+  $('#setSmithBar').value = settings.smithBar[u]; $('#setBarbell').value = settings.barbell[u];
   $('#setUnit').value = settings.unit; $('#setVoice').checked = settings.voice; $('#setStyle').value = settings.style; $('#setModel').value = settings.model;
   $('#setRest').innerHTML = [30, 45, 60, 90, 120, 150, 180, 240, 300].map((s) => `<option value="${s}" ${s === settings.rest ? 'selected' : ''}>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</option>`).join('');
 }
@@ -543,6 +590,14 @@ for (const [id, key, conv] of [['#setUnit', 'unit', String], ['#setStyle', 'styl
     if (key === 'model') { landmarker?.close?.(); landmarker = null; modelPromise = null; }
   });
 }
+for (const [id, key] of [['#setSmithBar', 'smithBar'], ['#setBarbell', 'barbell']]) {
+  $(id).addEventListener('change', (e) => {
+    const v = parseFloat(e.target.value);
+    if (isFinite(v) && v >= 0 && v < 200) { settings[key] = { ...settings[key], [settings.unit]: v }; store.set('settings', settings); }
+    else e.target.value = settings[key][settings.unit];
+  });
+}
+$('#setUnit').addEventListener('change', renderSettings);
 $('#setVoice').addEventListener('change', (e) => { settings.voice = e.target.checked; store.set('settings', settings); if (settings.voice) { voice.unlock(); voice.say('Voice coach on.', 1, 'on'); } });
 $('#exportBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify({ app: 'RepVision', version: 1, exported: new Date().toISOString(), ...data }, null, 1)], { type: 'application/json' });

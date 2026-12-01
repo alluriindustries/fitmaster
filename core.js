@@ -65,51 +65,158 @@ export function hasPerson(f) {
 }
 
 // ---------- Exercises ----------
-// motion: the tracked angle leaves the start zone, passes the turn threshold, and returns.
-export const EXERCISES = {
-  squat: {
-    name: 'Squat', view: 'side', lower: true, bodyweight: false,
-    tip: 'Put the phone side-on at hip height, 2–3 m away, with your whole body in frame.',
-    motion: { start: 160, turn: 100, dec: true, eccFirst: true },
-    angle: (f) => avg(kneeAngle(f, 'left'), kneeAngle(f, 'right')),
-    needs: [[23, 24], [25, 26], [27, 28]],
-  },
-  pushup: {
-    name: 'Push-up', view: 'side', lower: false, bodyweight: true,
-    tip: 'Put the phone side-on at floor level, about 2 m away, head to feet in frame.',
-    motion: { start: 150, turn: 95, dec: true, eccFirst: true },
-    angle: (f) => avg(elbowAngle(f, 'left'), elbowAngle(f, 'right')),
-    needs: [[11, 12], [13, 14], [15, 16], [23, 24]],
-  },
-  curl: {
-    name: 'Bicep curl', view: 'front', lower: false, bodyweight: false,
-    tip: 'Face the phone at chest height with your upper body and hips in frame.',
-    motion: { start: 145, turn: 60, dec: true, eccFirst: false },
-    angle: (f) => avg(elbowAngle(f, 'left'), elbowAngle(f, 'right')),
-    needs: [[11, 12], [13, 14], [15, 16]],
-  },
-  press: {
-    name: 'Shoulder press', view: 'front', lower: false, bodyweight: false,
-    tip: 'Face the phone at chest height so your arms stay in frame at lockout.',
-    motion: { start: 105, turn: 155, dec: false, eccFirst: false },
-    angle: (f) => avg(elbowAngle(f, 'left'), elbowAngle(f, 'right')),
-    needs: [[11, 12], [13, 14], [15, 16]],
-  },
-  deadlift: {
-    name: 'Deadlift', view: 'side', lower: true, bodyweight: false,
-    tip: 'Put the phone side-on at knee height so the bar path and hips are visible.',
-    motion: { start: 125, turn: 165, dec: false, eccFirst: false },
-    angle: (f) => avg(hipAngle(f, 'left'), hipAngle(f, 'right')),
-    needs: [[11, 12], [23, 24], [25, 26], [27, 28]],
-  },
-  lunge: {
-    name: 'Lunge', view: 'side', lower: true, bodyweight: true,
-    tip: 'Put the phone side-on at hip height with room to step forward.',
-    motion: { start: 160, turn: 105, dec: true, eccFirst: true },
-    angle: (f) => { const v = [kneeAngle(f, 'left'), kneeAngle(f, 'right')].filter((x) => x != null); return v.length ? Math.min(...v) : null; },
-    needs: [[23, 24], [25, 26], [27, 28]],
-  },
+// Grouped by the station they use (built around an all-in-one rack like the MAXUM SX2:
+// counterbalanced Smith machine, squat rack for a free barbell, dual-stack cables, pull-up bar and dip handles).
+// motion: the tracked value leaves the start zone, passes the turn threshold, and returns.
+// load: 'plates' = plates + bar weight; 'stack' = cable stack setting; 'added' = extra weight on a bodyweight move.
+// checks: [name, param] pairs run by FormAnalyzer. miss: the issue logged for a partial rep.
+export const GROUPS = { smith: 'Smith machine', barbell: 'Barbell & rack', cable: 'Cables', body: 'Bodyweight' };
+
+const knees = (f) => avg(kneeAngle(f, 'left'), kneeAngle(f, 'right'));
+const elbows = (f) => avg(elbowAngle(f, 'left'), elbowAngle(f, 'right'));
+const hips = (f) => avg(hipAngle(f, 'left'), hipAngle(f, 'right'));
+const frontKnee = (f) => { const v = [kneeAngle(f, 'left'), kneeAngle(f, 'right')].filter((x) => x != null); return v.length ? Math.min(...v) : null; };
+export function shoulderAbduction(f, side) {
+  const s = SIDES[side], h = pt(f, s.hip), sh = pt(f, s.sh), e = pt(f, s.el);
+  return h && sh && e ? angle(h, sh, e) : null;
+}
+const abduction = (f) => avg(shoulderAbduction(f, 'left'), shoulderAbduction(f, 'right'));
+/** Hand separation as a percentage of shoulder width (cable fly). */
+export function handSpread(f) {
+  const lw = pt(f, L.lWr), rw = pt(f, L.rWr), ls = pt(f, L.lSh), rs = pt(f, L.rSh);
+  if (!(lw && rw && ls && rs)) return null;
+  const sw = dist(ls, rs); return sw > 0.01 ? dist(lw, rw) / sw * 100 : null;
+}
+
+const LEGS = [[23, 24], [25, 26], [27, 28]];
+const ARMS = [[11, 12], [13, 14], [15, 16]];
+const BODY = [[11, 12], [23, 24], [25, 26]];
+
+const HEAVY = {
+  smith: 'Heavy set. Set the Smith safety stops just below your lowest point. You can bail at any height by rotating the bar onto the hooks.',
+  barbell: 'Heavy set. Set the rack safety arms just below your lowest point, or use a spotter.',
 };
+const STUCK = {
+  smith: 'Stuck? Rotate the bar onto the nearest hooks, or lower it onto the safety stops.',
+  barbell: 'Stuck? Lower the bar onto the safety arms. Don\'t fight it.',
+  cable: 'Stalled. Let the stack back down slowly. Don\'t let it slam.',
+  body: 'Stalled. Lower yourself down with control.',
+};
+
+const X = (o) => ({ lower: false, view: 'side', load: 'plates', checks: [], needs: BODY, ...o });
+export const EXERCISES = {
+  // ----- Smith machine -----
+  smithSquat: X({ name: 'Smith squat', group: 'smith', lower: true, icon: 'squat',
+    tip: 'Phone side-on at hip height, 2–3 m from the Smith, whole body in frame. Set the safety stops just below your depth.',
+    motion: { start: 160, turn: 100, dec: true, eccFirst: true }, angle: knees, needs: LEGS, miss: 'shallowDepth',
+    checks: [['forwardLean', 45], ['kneesCaving'], ['weightShift']] }),
+  smithBench: X({ name: 'Smith bench press', group: 'smith', icon: 'bench',
+    tip: 'Phone side-on at bench height, about 2 m away, so your arm, shoulder and hips are visible. Set the safety stops just above your chest.',
+    motion: { start: 150, turn: 95, dec: true, eccFirst: true }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'barNotToChest',
+    checks: [['buttLift']], stuckMsg: 'Stuck? Rotate the bar onto the hooks, or lower it onto the safety stops above your chest.' }),
+  smithIncline: X({ name: 'Smith incline press', group: 'smith', icon: 'bench',
+    tip: 'Phone side-on at bench height, so your arm, shoulder and hips are visible. Set the safety stops just above your chest.',
+    motion: { start: 150, turn: 95, dec: true, eccFirst: true }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'barNotToChest',
+    checks: [['buttLift']], stuckMsg: 'Stuck? Rotate the bar onto the hooks, or lower it onto the safety stops.' }),
+  smithPress: X({ name: 'Smith shoulder press', group: 'smith', icon: 'press', view: 'front',
+    tip: 'Face the phone at chest height with your arms fully in frame at lockout. Seated or standing.',
+    motion: { start: 105, turn: 155, dec: false, eccFirst: false }, angle: elbows, needs: ARMS, miss: 'incompleteLockout',
+    checks: [['uneven'], ['leanBack', [20, 'leaningBack']]] }),
+  smithRDL: X({ name: 'Smith Romanian deadlift', group: 'smith', lower: true, icon: 'hinge',
+    tip: 'Phone side-on at knee height so your hips and back are visible.',
+    motion: { start: 160, turn: 115, dec: true, eccFirst: true }, angle: hips, needs: [[11, 12], [23, 24], [25, 26]], miss: 'shortHinge',
+    checks: [['kneesBentHinge'], ['barDrift']], heavyMsg: 'Heavy hinge. Set the safety stops just below your lowest point and keep your back flat.' }),
+  smithRow: X({ name: 'Smith bent-over row', group: 'smith', icon: 'row',
+    tip: 'Phone side-on at hip height so your arms and back are visible.',
+    motion: { start: 145, turn: 95, dec: true, eccFirst: false }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'shortPull',
+    checks: [['swing', [15, 'torsoRising']]] }),
+  smithSplitSquat: X({ name: 'Smith split squat', group: 'smith', lower: true, icon: 'lunge',
+    tip: 'Phone side-on at hip height. Stagger your feet under the bar.',
+    motion: { start: 160, turn: 105, dec: true, eccFirst: true }, angle: frontKnee, needs: LEGS, miss: 'shallowDepth',
+    checks: [['forwardLean', 30], ['kneeOverToes']] }),
+  smithHipThrust: X({ name: 'Smith hip thrust', group: 'smith', lower: true, icon: 'thrust',
+    tip: 'Phone side-on at floor level, about 2 m away, so your shoulders, hips and knees are in frame. Pad the bar.',
+    motion: { start: 130, turn: 165, dec: false, eccFirst: false }, angle: hips, needs: BODY, miss: 'noLockout', checks: [] }),
+
+  // ----- Barbell & rack ----- (keys squat/deadlift/press kept from v1 so saved history still matches)
+  squat: X({ name: 'Back squat', group: 'barbell', lower: true, icon: 'squat',
+    tip: 'Phone side-on at hip height, 2–3 m away, whole body in frame. Set the safety arms just below depth.',
+    motion: { start: 160, turn: 100, dec: true, eccFirst: true }, angle: knees, needs: LEGS, miss: 'shallowDepth',
+    checks: [['forwardLean', 55], ['kneesCaving'], ['weightShift']],
+    heavyMsg: 'Heavy squat (90%+ of your estimated max). Set the safety arms just below depth or use a spotter.' }),
+  frontSquat: X({ name: 'Front squat', group: 'barbell', lower: true, icon: 'squat',
+    tip: 'Phone side-on at hip height, whole body in frame. Set the safety arms just below depth.',
+    motion: { start: 160, turn: 100, dec: true, eccFirst: true }, angle: knees, needs: LEGS, miss: 'shallowDepth',
+    checks: [['forwardLean', 40], ['kneesCaving'], ['weightShift']] }),
+  deadlift: X({ name: 'Deadlift', group: 'barbell', lower: true, icon: 'hinge',
+    tip: 'Phone side-on at knee height so the bar path and hips are visible.',
+    motion: { start: 125, turn: 165, dec: false, eccFirst: false }, angle: hips, needs: [[11, 12], [23, 24], [25, 26], [27, 28]],
+    checks: [['barDrift'], ['hyperextend'], ['hipsFirst']], fastLowerOk: true,
+    heavyMsg: 'Heavy pull. Brace hard, and lower the bar rather than grinding with a rounded back.',
+    stuckMsg: "Can't finish the lockout? Lower the bar with control. Don't round your back to finish." }),
+  benchPress: X({ name: 'Bench press', group: 'barbell', icon: 'bench',
+    tip: 'Phone side-on at bench height, about 2 m away. Set the rack safety arms just below chest height.',
+    motion: { start: 150, turn: 95, dec: true, eccFirst: true }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'barNotToChest',
+    checks: [['buttLift']], heavyMsg: 'Heavy bench. Set the safety arms just below chest height, or use a spotter. Never bench heavy alone without safeties.',
+    stuckMsg: 'Stuck? Lower the bar onto the safety arms. Don\'t try to grind it out alone.' }),
+  press: X({ name: 'Overhead press', group: 'barbell', icon: 'press', view: 'front',
+    tip: 'Face the phone at chest height so your arms stay in frame at lockout.',
+    motion: { start: 105, turn: 155, dec: false, eccFirst: false }, angle: elbows, needs: ARMS, miss: 'incompleteLockout',
+    checks: [['uneven'], ['leanBack', [20, 'leaningBack']]], heavyMsg: 'Heavy press. Take it from the J-hooks and keep your core locked.' }),
+  barbellRow: X({ name: 'Barbell row', group: 'barbell', icon: 'row',
+    tip: 'Phone side-on at hip height so your arms and back are visible.',
+    motion: { start: 145, turn: 95, dec: true, eccFirst: false }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'shortPull',
+    checks: [['swing', [15, 'torsoRising']]] }),
+
+  // ----- Cables (functional trainer) -----
+  curl: X({ name: 'Bicep curl', group: 'cable', icon: 'curl', view: 'front', load: 'stack',
+    tip: 'Low pulley. Face the phone at chest height with your upper body and hips in frame. Works with dumbbells too.',
+    motion: { start: 145, turn: 60, dec: true, eccFirst: false }, angle: elbows, needs: ARMS, miss: 'incompleteCurl',
+    checks: [['elbowDrift', 35], ['swing', [14, 'swinging']]] }),
+  pushdown: X({ name: 'Tricep pushdown', group: 'cable', icon: 'pushdown', view: 'side', load: 'stack',
+    tip: 'High pulley. Phone side-on at chest height so your elbow stays in view.',
+    motion: { start: 105, turn: 155, dec: false, eccFirst: false }, angle: elbows, needs: ARMS, miss: 'incompleteExtension',
+    checks: [['elbowDrift', 30], ['swing', [14, 'swinging']]] }),
+  cableRow: X({ name: 'Cable row', group: 'cable', icon: 'row', load: 'stack',
+    tip: 'Mid or low pulley. Phone side-on at chest height so your arm and torso are visible.',
+    motion: { start: 145, turn: 100, dec: true, eccFirst: false }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'shortPull',
+    checks: [['swing', [20, 'torsoRising']]] }),
+  pulldown: X({ name: 'Lat pulldown', group: 'cable', icon: 'pull', view: 'front', load: 'stack',
+    tip: 'High pulley, kneeling or seated. Face the phone so your hands are still in frame at the top.',
+    motion: { start: 145, turn: 85, dec: true, eccFirst: false }, angle: elbows, needs: ARMS, miss: 'shortPull',
+    checks: [['leanBack', [30, 'leaningBackPull']], ['swing', [20, 'swinging']]] }),
+  cableFly: X({ name: 'Cable fly', group: 'cable', icon: 'fly', view: 'front', load: 'stack',
+    tip: 'Both arms at shoulder height. Face the phone with both hands in frame when your arms are open.',
+    motion: { start: 200, turn: 90, dec: true, eccFirst: false }, angle: handSpread, needs: ARMS, miss: 'shortSqueeze',
+    checks: [['swing', [14, 'swinging']]] }),
+  lateralRaise: X({ name: 'Lateral raise', group: 'cable', icon: 'raise', view: 'front', load: 'stack',
+    tip: 'Low pulley (or dumbbells). Face the phone with your arms in frame at shoulder height.',
+    motion: { start: 35, turn: 75, dec: false, eccFirst: false }, angle: abduction, needs: [[11, 12], [13, 14], [23, 24]], miss: 'lowRaise',
+    checks: [['swing', [12, 'swinging']]] }),
+
+  // ----- Bodyweight (pull-up bar, dip handles, floor) -----
+  pullup: X({ name: 'Pull-up', group: 'body', icon: 'pull', view: 'front', load: 'added',
+    tip: 'Face the phone from behind or in front, far enough back that your hands on the bar and your hips are in frame.',
+    motion: { start: 145, turn: 80, dec: true, eccFirst: false }, angle: elbows, needs: ARMS, miss: 'chinNotOverBar',
+    checks: [['swing', [18, 'kipping']]] }),
+  dip: X({ name: 'Dip', group: 'body', icon: 'dip', load: 'added',
+    tip: 'Phone side-on at chest height on the dip handles, whole upper body in frame.',
+    motion: { start: 150, turn: 95, dec: true, eccFirst: true }, angle: elbows, needs: ARMS, miss: 'shallowDip',
+    checks: [['dipDepth']] }),
+  pushup: X({ name: 'Push-up', group: 'body', icon: 'pushup', load: 'added',
+    tip: 'Phone side-on at floor level, about 2 m away, head to feet in frame.',
+    motion: { start: 150, turn: 95, dec: true, eccFirst: true }, angle: elbows, needs: [[11, 12], [13, 14], [15, 16], [23, 24]], miss: 'shallowPushup',
+    checks: [['hipLine']] }),
+  lunge: X({ name: 'Lunge', group: 'body', lower: true, icon: 'lunge', load: 'added',
+    tip: 'Phone side-on at hip height with room to step forward.',
+    motion: { start: 160, turn: 105, dec: true, eccFirst: true }, angle: frontKnee, needs: LEGS, miss: 'shallowDepth',
+    checks: [['forwardLean', 30], ['kneeOverToes']] }),
+};
+for (const e of Object.values(EXERCISES)) {
+  e.bodyweight = e.load === 'added';
+  e.heavyMsg ??= HEAVY[e.group] ?? null;
+  e.stuckMsg ??= STUCK[e.group];
+}
 
 /** True when, for each joint pair the exercise needs, at least one side is visible and inside the frame. */
 export function inFrame(f, exKey) {
@@ -119,7 +226,11 @@ export function inFrame(f, exKey) {
   }));
 }
 
-export const increment = (unit, lower) => unit === 'kg' ? (lower ? 5 : 2.5) : (lower ? 10 : 5);
+/** Weight step for the +/- buttons and for next-set advice. */
+export function increment(unit, lower, load = 'plates') {
+  if (load === 'stack' || load === 'added') return unit === 'kg' ? 2.5 : 5;
+  return unit === 'kg' ? (lower ? 5 : 2.5) : (lower ? 10 : 5);
+}
 export const toUnit = (v, from, to) => from === to ? v : (from === 'kg' ? v * 2.20462 : v / 2.20462);
 
 // ---------- Rep counter ----------
@@ -169,6 +280,7 @@ export class RepCounter {
 }
 
 // ---------- Form ----------
+// [title, spoken cue, severity 0 info / 1 warning / 2 danger, optional safety note]
 export const ISSUES = {
   shallowDepth: ['Shallow depth', 'Sit deeper. Hips to knee level.', 0],
   kneesCaving: ['Knees caving in', 'Push your knees out over your toes.', 2, 'Knees caving in strains the knee ligaments.'],
@@ -179,7 +291,7 @@ export const ISSUES = {
   hipsPiking: ['Hips piking up', 'Lower your hips. Straight line head to heels.', 0],
   shallowPushup: ['Not going low enough', 'Chest closer to the floor.', 0],
   elbowsDrifting: ['Elbows drifting forward', 'Pin your elbows to your sides.', 0],
-  swinging: ['Swinging the torso', 'No swinging. Let the biceps do the work.', 1],
+  swinging: ['Swinging the body', 'No swinging. Keep your torso still.', 1],
   incompleteCurl: ['Incomplete curl', 'Squeeze all the way to the top.', 0],
   leaningBack: ['Leaning back', "Brace your core. Ribs down, don't lean back.", 2, 'Leaning back under load stresses the lower back.'],
   unevenPress: ['Uneven press', 'Press both arms evenly.', 1],
@@ -188,81 +300,108 @@ export const ISSUES = {
   hyperextending: ['Over-extending at lockout', "Stand tall at the top. Don't lean back.", 2, 'Leaning back at lockout compresses the lower back.'],
   hipsRiseFirst: ['Hips shooting up first', 'Push the floor away. Hips and chest rise together.', 2, 'Hips rising first turns the pull into a lower-back lift.'],
   droppingFast: ['Dropping too fast', 'Control the way down.', 1, 'Uncontrolled lowering raises injury risk at the bottom.'],
+  buttLift: ['Hips lifting off the bench', 'Keep your glutes on the bench. Drive through your feet.', 2, 'Lifting your hips arches the lower back under load.'],
+  barNotToChest: ['Bar not reaching your chest', 'Lower the bar all the way to your chest.', 0],
+  squattingHinge: ['Bending the knees too much', 'Soft knees only. Push your hips back.', 0],
+  shortHinge: ['Short hinge', 'Hinge further. Bar to mid-shin with a flat back.', 0],
+  torsoRising: ['Using momentum', 'Hold your torso still. Pull with your back.', 1],
+  kipping: ['Swinging between reps', 'Stay tight. No swinging.', 1],
+  chinNotOverBar: ['Not pulling high enough', 'Pull higher. Chin over the bar.', 0],
+  shallowDip: ['Shallow dip', 'Lower until your upper arms are level with the floor.', 0],
+  dipTooDeep: ['Dipping too deep', "Stop at upper arms level with the floor. Don't sink lower.", 2, 'Very deep dips put heavy strain on the front of the shoulder.'],
+  incompleteExtension: ['Arms not straightening', 'Fully straighten your arms at the bottom.', 0],
+  shortPull: ['Short pull', 'Pull all the way in and squeeze your shoulder blades.', 0],
+  lowRaise: ['Not raising high enough', 'Raise to shoulder height.', 0],
+  shortSqueeze: ['Hands not meeting', 'Bring your hands all the way together.', 0],
+  noLockout: ['No hip lockout', 'Squeeze your glutes to full lockout.', 0],
+  leaningBackPull: ['Leaning back too far', 'Stay more upright. Pull with your lats, not your bodyweight.', 1],
 };
 export const issueInfo = (k) => { const [title, cue, sev, note] = ISSUES[k]; return { key: k, title, cue, sev, note }; };
 export const SEV = { info: 0, warning: 1, danger: 2 };
 
+/** Per-frame form checks. c = { f, phase, mid, near, progress, frontal, lean, t, j, a (the analyzer) }. Return an issue key or nothing. */
+const CHECKS = {
+  forwardLean: (c, max) => c.mid && !c.frontal && c.lean > max && 'forwardLean',
+  kneesCaving: (c) => {
+    if (!(c.mid && c.near && c.frontal)) return;
+    const lk = pt(c.f, L.lKn), rk = pt(c.f, L.rKn), la = pt(c.f, L.lAn), ra = pt(c.f, L.rAn);
+    if (!(lk && rk && la && ra)) return;
+    const kw = Math.abs(lk.x - rk.x), aw = Math.abs(la.x - ra.x);
+    return aw > 0.02 && kw < aw * 0.8 && 'kneesCaving';
+  },
+  weightShift: (c) => {
+    if (!(c.mid && c.frontal)) return;
+    const l = kneeAngle(c.f, 'left'), r = kneeAngle(c.f, 'right');
+    return l != null && r != null && Math.abs(l - r) > 22 && 'weightShift';
+  },
+  kneeOverToes: (c) => {
+    const k = pt(c.f, c.j.kn), a = pt(c.f, c.j.an), h = pt(c.f, c.j.hip);
+    if (!(c.mid && c.near && !c.frontal && k && a && h && c.t)) return;
+    const fwd = k.x >= h.x ? 1 : -1;
+    return (k.x - a.x) * fwd / c.t > 0.45 && 'kneeOverToes';
+  },
+  hipLine: (c) => {
+    const s = pt(c.f, c.j.sh), h = pt(c.f, c.j.hip), a = pt(c.f, c.j.an);
+    if (!((c.mid || c.phase === 'ready') && s && h && a && c.t)) return;
+    const off = signedOffset(h, s, a) / c.t;
+    return off > 0.12 ? 'hipsSagging' : off < -0.18 ? 'hipsPiking' : null;
+  },
+  elbowDrift: (c, max) => {
+    const s = pt(c.f, c.j.sh), e = pt(c.f, c.j.el);
+    return c.mid && s && e && 180 - fromVertical(s, e) > max && 'elbowsDrifting';
+  },
+  swing: (c, [max, key]) => c.a.leanRange && c.a.leanRange[1] - c.a.leanRange[0] > max && key,
+  leanBack: (c, [max, key]) => c.mid && !c.frontal && c.lean > max && key,
+  uneven: (c) => {
+    const lw = pt(c.f, L.lWr), rw = pt(c.f, L.rWr);
+    return c.mid && c.frontal && lw && rw && c.t && Math.abs(lw.y - rw.y) / c.t > 0.22 && 'unevenPress';
+  },
+  barDrift: (c) => {
+    const w = pt(c.f, c.j.wr), a = pt(c.f, c.j.an);
+    return c.mid && !c.frontal && w && a && c.t && Math.abs(w.x - a.x) / c.t > 0.35 && 'barDrifting';
+  },
+  hyperextend: (c) => {
+    const s = pt(c.f, c.j.sh), h = pt(c.f, c.j.hip), n = pt(c.f, L.nose);
+    if (!((c.phase === 'second' || c.phase === 'ready') && !c.frontal && s && h && n && c.lean > 15)) return;
+    const facing = n.x >= s.x ? 1 : -1; // the face points forward
+    return (s.x - h.x) * facing < 0 && 'hyperextending';
+  },
+  hipsFirst: (c) => {
+    if (!(c.phase === 'first' && c.progress < 0.5)) return;
+    const hip = avg(hipAngle(c.f, 'left'), hipAngle(c.f, 'right')), knee = avg(kneeAngle(c.f, 'left'), kneeAngle(c.f, 'right'));
+    if (hip == null || knee == null) return;
+    const e = c.a.early; e.push([hip, knee]);
+    if (e.length <= 4) return;
+    const [h0, k0] = e[0], [h1, k1] = e[e.length - 1];
+    return k1 - k0 > 20 && h1 - h0 < (k1 - k0) * 0.3 && 'hipsRiseFirst';
+  },
+  // Lying on a bench, side view: hips rising above the shoulder→knee line.
+  buttLift: (c) => {
+    const s = pt(c.f, c.j.sh), h = pt(c.f, c.j.hip), k = pt(c.f, c.j.kn);
+    return c.mid && !c.frontal && s && h && k && c.t && signedOffset(h, s, k) / c.t < -0.15 && 'buttLift';
+  },
+  kneesBentHinge: (c) => {
+    const k = avg(kneeAngle(c.f, 'left'), kneeAngle(c.f, 'right'));
+    return c.mid && c.near && k != null && k < 130 && 'squattingHinge';
+  },
+  dipDepth: (c) => {
+    const e = avg(elbowAngle(c.f, 'left'), elbowAngle(c.f, 'right'));
+    return c.mid && e != null && e < 65 && 'dipTooDeep';
+  },
+};
+
 export class FormAnalyzer {
   constructor(exKey, persistence = 5) {
-    Object.assign(this, { ex: exKey, persist: persistence, streaks: {}, repIssues: new Set(), active: [], leanRange: null, early: [] });
+    Object.assign(this, { ex: exKey, def: EXERCISES[exKey], persist: persistence, streaks: {}, repIssues: new Set(), active: [], leanRange: null, early: [] });
   }
   beginRep() { this.repIssues.clear(); this.leanRange = null; this.early = []; }
 
   analyse(f, phase, progress) {
-    const raw = new Set(), mid = phase === 'first' || phase === 'second', near = progress > 0.75;
-    const frontal = isFrontal(f), lean = torsoLean(f), t = torsoLength(f);
-    const j = SIDES[visibleSide(f)];
+    const mid = phase === 'first' || phase === 'second', lean = torsoLean(f);
     if (lean != null && mid) this.leanRange = this.leanRange ? [Math.min(this.leanRange[0], lean), Math.max(this.leanRange[1], lean)] : [lean, lean];
-
-    switch (this.ex) {
-      case 'squat': {
-        if (mid && near && frontal) {
-          const lk = pt(f, L.lKn), rk = pt(f, L.rKn), la = pt(f, L.lAn), ra = pt(f, L.rAn);
-          if (lk && rk && la && ra) { const kw = Math.abs(lk.x - rk.x), aw = Math.abs(la.x - ra.x); if (aw > 0.02 && kw < aw * 0.8) raw.add('kneesCaving'); }
-        }
-        if (mid && !frontal && lean > 55) raw.add('forwardLean');
-        const l = kneeAngle(f, 'left'), r = kneeAngle(f, 'right');
-        if (mid && frontal && l != null && r != null && Math.abs(l - r) > 22) raw.add('weightShift');
-        break;
-      }
-      case 'lunge': {
-        if (mid && !frontal && lean > 30) raw.add('forwardLean');
-        const k = pt(f, j.kn), a = pt(f, j.an), h = pt(f, j.hip);
-        if (mid && near && !frontal && k && a && h && t) { const fwd = k.x >= h.x ? 1 : -1; if ((k.x - a.x) * fwd / t > 0.45) raw.add('kneeOverToes'); }
-        break;
-      }
-      case 'pushup': {
-        const s = pt(f, j.sh), h = pt(f, j.hip), a = pt(f, j.an);
-        if ((mid || phase === 'ready') && s && h && a && t) {
-          const off = signedOffset(h, s, a) / t;
-          if (off > 0.12) raw.add('hipsSagging');
-          if (off < -0.18) raw.add('hipsPiking');
-        }
-        break;
-      }
-      case 'curl': {
-        const s = pt(f, j.sh), e = pt(f, j.el);
-        if (mid && s && e && 180 - fromVertical(s, e) > 35) raw.add('elbowsDrifting');
-        if (this.leanRange && this.leanRange[1] - this.leanRange[0] > 14) raw.add('swinging');
-        break;
-      }
-      case 'press': {
-        if (mid && !frontal && lean > 20) raw.add('leaningBack');
-        const lw = pt(f, L.lWr), rw = pt(f, L.rWr);
-        if (mid && frontal && lw && rw && t && Math.abs(lw.y - rw.y) / t > 0.22) raw.add('unevenPress');
-        break;
-      }
-      case 'deadlift': {
-        const w = pt(f, j.wr), a = pt(f, j.an);
-        if (mid && !frontal && w && a && t && Math.abs(w.x - a.x) / t > 0.35) raw.add('barDrifting');
-        const s = pt(f, j.sh), h = pt(f, j.hip), n = pt(f, L.nose);
-        if ((phase === 'second' || phase === 'ready') && !frontal && s && h && n && lean > 15) {
-          const facing = n.x >= s.x ? 1 : -1;
-          if ((s.x - h.x) * facing < 0) raw.add('hyperextending');
-        }
-        if (phase === 'first' && progress < 0.5) {
-          const hip = avg(hipAngle(f, 'left'), hipAngle(f, 'right')), knee = avg(kneeAngle(f, 'left'), kneeAngle(f, 'right'));
-          if (hip != null && knee != null) {
-            this.early.push([hip, knee]);
-            if (this.early.length > 4) {
-              const [h0, k0] = this.early[0], [h1, k1] = this.early[this.early.length - 1];
-              if (k1 - k0 > 20 && h1 - h0 < (k1 - k0) * 0.3) raw.add('hipsRiseFirst');
-            }
-          }
-        }
-        break;
-      }
-    }
+    const c = { f, phase, progress, mid, near: progress > 0.75, frontal: isFrontal(f), lean, t: torsoLength(f), j: SIDES[visibleSide(f)], a: this };
+    const raw = new Set();
+    for (const [name, param] of this.def.checks) { const k = CHECKS[name](c, param); if (k) raw.add(k); }
 
     for (const k of Object.keys(ISSUES)) this.streaks[k] = raw.has(k) ? (this.streaks[k] || 0) + 1 : 0;
     const confirmed = Object.keys(this.streaks).filter((k) => this.streaks[k] >= this.persist);
@@ -273,11 +412,8 @@ export class FormAnalyzer {
 
   /** Grade a finished rep: adds range-of-motion and tempo faults and a 0..1 quality score. */
   finish(rep) {
-    if (!rep.full) {
-      const miss = { squat: 'shallowDepth', lunge: 'shallowDepth', pushup: 'shallowPushup', curl: 'incompleteCurl', press: 'incompleteLockout' }[this.ex];
-      if (miss) this.repIssues.add(miss);
-    }
-    if (rep.full && rep.ecc > 0 && rep.ecc < 0.35 && this.ex !== 'deadlift') this.repIssues.add('droppingFast');
+    if (!rep.full && this.def.miss) this.repIssues.add(this.def.miss);
+    if (rep.full && rep.ecc > 0 && rep.ecc < 0.35 && !this.def.fastLowerOk) this.repIssues.add('droppingFast');
     rep.issues = [...this.repIssues].sort((a, b) => ISSUES[b][2] - ISSUES[a][2]);
     rep.quality = scoreRep(rep.issues, rep.full);
     this.repIssues.clear(); this.leanRange = null;
@@ -301,14 +437,9 @@ export class SafetyMonitor {
 
   preSet(weight, e1rm, setsToday) {
     const out = [];
-    if (e1rm > 0 && weight >= e1rm * 0.9) {
-      const msg = {
-        squat: 'Heavy attempt (90%+ of your estimated max). Set the safety pins just below depth or use a spotter.',
-        deadlift: 'Heavy pull. Brace hard and lower the bar rather than grinding with a rounded back.',
-        press: 'Heavy press. Use a rack or a spotter and keep your core locked.',
-      }[this.ex] || 'Near-max load. Have a spotter or safeties in place.';
-      this.fire(out, 'heavy', 1, msg, 'Heavy one. Make sure your safeties are set.');
-    }
+    const def = EXERCISES[this.ex];
+    if (e1rm > 0 && weight >= e1rm * 0.9 && def.heavyMsg)
+      this.fire(out, 'heavy', 1, def.heavyMsg, 'Heavy one. Make sure your safeties are set.');
     if (setsToday === 0 && e1rm > 0 && weight >= e1rm * 0.7)
       this.fire(out, 'warmup', 0, "First set of the day and it's over 70% of your max. Do one or two lighter warm-up sets first.", 'Warm up with a lighter set first.');
     return out;
@@ -338,11 +469,7 @@ export class SafetyMonitor {
   monitor(counter, visible, secondsGone, now) {
     const out = [], limit = this.ex === 'deadlift' ? 6 : 4.5;
     if (counter.timeSinceTurn(now) > limit || counter.timeInRep(now) > limit + 3) {
-      const msg = {
-        squat: "You've been stuck for several seconds. Dump the bar onto the safeties or call your spotter.",
-        pushup: 'Stuck at the bottom. Drop your knees to the floor and reset.',
-        deadlift: "Can't finish the lockout? Lower the bar with control. Don't round your back to finish.",
-      }[this.ex] || "You've stalled. Lower the weight safely.";
+      const msg = EXERCISES[this.ex].stuckMsg;
       this.fire(out, 'stuck', 2, msg, "Stuck? Bail out safely. Don't fight it.");
     }
     if (!visible && secondsGone > 2.5 && counter.phase !== 'waiting')
@@ -375,16 +502,20 @@ export const PR_TYPES = {
 export const PR_WEIGHT = new Set(['heaviest', 'e1rm', 'volume']);
 
 /** bests: { type: value in set.unit }. Returns new records [{type, value, previous}]. */
-export function newRecords(set, sum, bests) {
+export function newRecords(set, sum, bests, load = 'plates') {
   const vals = { mostReps: sum.fullReps, clean: sum.cleanStreak };
-  if (set.weight > 0 && sum.fullReps > 0) Object.assign(vals, { heaviest: set.weight, e1rm: sum.e1rm, volume: sum.volume });
+  if (set.weight > 0 && sum.fullReps > 0) {
+    vals.heaviest = set.weight;
+    // Added weight on a pull-up or dip isn't the whole load, so a one-rep-max estimate from it would mislead.
+    if (load !== 'added') Object.assign(vals, { e1rm: sum.e1rm, volume: sum.volume });
+  }
   return Object.entries(vals).filter(([k, v]) => v > 0 && (bests[k] == null || v > bests[k] + 1e-9))
     .map(([type, value]) => ({ type, value, previous: bests[type] ?? null }));
 }
 
 /** Next-set suggestion: push when clean and fast, hold when it was a grind, back off when form broke. */
 export function recommend(set, sum) {
-  const inc = increment(set.unit, EXERCISES[set.ex].lower), hit = sum.fullReps >= set.target, q = sum.quality;
+  const def = EXERCISES[set.ex], inc = increment(set.unit, def.lower, def.load), hit = sum.fullReps >= set.target, q = sum.quality;
   if (set.weight === 0) {
     return hit && q >= 0.8
       ? { action: 'up', weight: 0, reps: set.target + 2, reason: `Clean set. Go for ${set.target + 2} reps next time.` }

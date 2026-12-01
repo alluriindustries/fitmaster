@@ -9,7 +9,14 @@ It does the following:
 - Saves your personal records.
 - Streams the workout live to a TV.
 
-Exercises: squat, push-up, bicep curl, shoulder press, deadlift, lunge.
+Exercises, grouped by station (built around the MAXUM SX2 all-in-one rack):
+
+- **Smith machine:** squat, bench press, incline press, shoulder press, Romanian deadlift, bent-over row, split squat, hip thrust
+- **Barbell & rack:** back squat, front squat, deadlift, bench press, overhead press, barbell row
+- **Cables:** bicep curl, tricep pushdown, cable row, lat pulldown, cable fly, lateral raise
+- **Bodyweight:** pull-up, dip, push-up, lunge (with optional added weight)
+
+Smith and barbell loads are entered as plates; the app adds the bar weight (Smith bar 8.6 lb / 3.9 kg counterbalanced, barbell 45 lb / 20 kg; both editable in Settings).
 
 ## Use it on iPhone
 

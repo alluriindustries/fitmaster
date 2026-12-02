@@ -7,46 +7,46 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="RepVision">
+<meta name="apple-mobile-web-app-title" content="Ritual">
+<meta name="description" content="Ritual: AI fitness coach, workout tracker, nutrition assistant and recovery companion.">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>RepVision</title>
+<title>Ritual</title>
 <link rel="stylesheet" href="app.css">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
 </head>
 <body>
+<div id="splash" class="splash"><img src="icon-192.png" alt=""><b>Ritual</b></div>
 
 <!-- ============ HOME ============ -->
-<section id="home" class="view page">
-  <header class="pagehead">
-    <h1>RepVision</h1>
-    <p id="homeStats" class="sub">Your AI form coach</p>
-  </header>
-  <div id="installHint" class="hint" hidden>
-    <strong>Install it like an app:</strong> tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. This keeps your workouts and records saved.
-  </div>
-  <div id="exGrid"></div>
-  <div class="card how">
-    <h3>How it works</h3>
-    <p>Prop your phone up, step back until your whole body is in frame, and lift. RepVision counts every rep, grades your form, talks you through the set and saves your records. Use <b>Live on TV</b> to put the workout on a big screen.</p>
-  </div>
+<section id="home" class="view page" hidden>
+  <header class="topbar"><div><h1>Ritual</h1><p id="homeGreeting" class="sub"></p></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <div id="homeBody"></div>
+  <button id="fab" class="fab" aria-label="Start a workout"><span class="ic"></span>Start</button>
 </section>
 
 <!-- ============ WORKOUT ============ -->
-<section id="workout" class="view" hidden>
+<section id="workout" class="view page" hidden>
+  <header class="topbar"><div><h1>Workout</h1><p class="sub">Plan, warm up, train, recover.</p></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <div id="workoutBody"></div>
+</section>
+
+<!-- ============ LIVE SESSION (camera) ============ -->
+<section id="session" class="view" hidden>
   <div class="stage">
     <video id="cam" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
     <div class="shade"></div>
   </div>
   <div class="hud-top">
-    <button class="round" id="closeWorkout" aria-label="Close">✕</button>
-    <div class="titleblock"><div id="wTitle" class="wtitle">Squat</div><div id="wSub" class="wsub">Ready</div></div>
-    <span id="liveBadge" class="badge" hidden>TV</span>
-    <button class="round" id="flipCam" aria-label="Switch camera">⟲</button>
+    <button class="round" id="closeWorkout" aria-label="End workout">✕</button>
+    <div class="titleblock"><div id="wSub" class="wsub"></div><div id="wTitle" class="wtitle"></div></div>
+    <button class="tvbtn round" data-tv aria-label="TV display" title="TV display"></button>
+    <button class="round" id="flipCam" aria-label="Switch camera"></button>
   </div>
+  <div id="queueChips" class="chips"></div>
   <div id="hudLive" class="hud-live" hidden>
     <div class="hud-left">
       <div id="statusPill" class="pill good">Form looks good</div>
@@ -66,72 +66,53 @@
   <div id="bigCount" class="bigcount" hidden></div>
   <div id="alertBox" class="alertbox" hidden></div>
   <div id="panel" class="panel"></div>
-  <div id="loading" class="loading"><div class="spinner"></div><p id="loadingText">Loading the pose model…</p></div>
+  <div id="loading" class="loading" hidden><div class="spinner"></div><p id="loadingText">Loading the pose model…</p><button class="btn ghost" id="noCamera">Continue without camera</button></div>
 </section>
 
-<!-- ============ HISTORY ============ -->
-<section id="history" class="view page" hidden>
-  <header class="pagehead"><h1>History</h1></header>
-  <div id="historyList"></div>
-</section>
-
-<!-- ============ RECORDS ============ -->
-<section id="records" class="view page" hidden>
-  <header class="pagehead"><h1>Personal records</h1></header>
-  <div id="recordsList"></div>
-</section>
-
-<!-- ============ LIVE ON TV (phone side) ============ -->
-<section id="live" class="view page" hidden>
-  <header class="pagehead"><h1>Live on TV</h1><p class="sub">Show your workout live on a TV, laptop or tablet.</p></header>
-  <div class="card">
-    <h3>Option 1 · Any screen with a web browser</h3>
-    <p>On the TV or laptop, open this address. Your live camera, rep count, countdown, form warnings and safety alerts appear there in real time.</p>
-    <div id="tvLink" class="tvlink">…</div>
-    <p class="sub">Or open the site's address on the TV and type the code <b id="tvCode" class="code">-----</b></p>
-    <div id="qr" class="qr"></div>
-    <p id="liveStatus" class="sub">Starting…</p>
-    <div class="row"><button class="btn ghost" id="copyLink">Copy link</button></div>
-  </div>
-  <div class="card">
-    <h3>Option 2 · AirPlay screen mirroring</h3>
-    <p>With an Apple TV or AirPlay TV: swipe down from the top-right corner of your iPhone, tap <b>Screen Mirroring</b> and choose your TV. Turn your phone sideways for a bigger view.</p>
-  </div>
-</section>
-
-<!-- ============ SETTINGS ============ -->
-<section id="settings" class="view page" hidden>
-  <header class="pagehead"><h1>Settings</h1></header>
-  <div class="card form">
-    <label class="field"><span>Weight unit</span><select id="setUnit"><option value="kg">kg</option><option value="lb">lb</option></select></label>
-    <label class="field"><span>Voice coach</span><input type="checkbox" id="setVoice" role="switch"></label>
-    <label class="field"><span>Coaching style</span><select id="setStyle"><option value="calm">Calm</option><option value="hype">Hype</option><option value="drill">Drill sergeant</option></select></label>
-    <label class="field"><span>Rest between sets</span><select id="setRest"></select></label>
-    <label class="field"><span>Smith bar weight (<span id="barUnits">kg</span>)<small class="sub" style="display:block">Counterbalanced on the SX2</small></span><input type="number" id="setSmithBar" inputmode="decimal" step="0.1" min="0"></label>
-    <label class="field"><span>Barbell weight (<span id="barUnits2">kg</span>)</span><input type="number" id="setBarbell" inputmode="decimal" step="0.5" min="0"></label>
-    <label class="field"><span>Tracking model</span><select id="setModel"><option value="lite">Fast</option><option value="full">Accurate</option></select></label>
-  </div>
-  <div class="card">
-    <h3>Your data</h3>
-    <p class="sub">Everything is stored only on this phone. Make a backup now and then.</p>
-    <div class="row wrap">
-      <button class="btn ghost" id="exportBtn">Save backup file</button>
-      <label class="btn ghost">Restore backup<input type="file" id="importFile" accept="application/json,.json" hidden></label>
-      <button class="btn danger" id="clearBtn">Delete all data</button>
+<!-- ============ ROUTINE PLAYER (warm-up / stretch / breathing) ============ -->
+<section id="routine" class="view" hidden>
+  <div class="rt-top"><button class="round" id="rtClose" aria-label="Close">✕</button><div class="titleblock"><div id="rtKind" class="wsub"></div><div id="rtTitle" class="wtitle"></div></div><span id="rtCount" class="wsub"></span></div>
+  <div class="rt-bar"><i id="rtProgress"></i></div>
+  <div class="rt-stage"><canvas id="rtCanvas"></canvas><div id="rtBreath" class="breath" hidden><div class="bcircle"></div><b id="rtBreathText"></b></div></div>
+  <div class="rt-info">
+    <div class="rt-name"><h2 id="rtName"></h2><span id="rtMuscles" class="sub"></span></div>
+    <div id="rtTimer" class="rt-timer">0:30</div>
+    <ol id="rtHow" class="rt-how"></ol>
+    <p id="rtSafety" class="rt-safety"></p>
+    <div class="rt-ctrl">
+      <button class="round big" id="rtPrev" aria-label="Previous"></button>
+      <button class="round big main" id="rtPlay" aria-label="Pause"></button>
+      <button class="round big" id="rtNext" aria-label="Next"></button>
     </div>
-    <p id="dataMsg" class="sub"></p>
   </div>
-  <div class="card">
-    <h3>Safety</h3>
-    <p class="sub">RepVision gives automated feedback from a single camera. It can't see everything (like a rounded back or your grip) and doesn't replace a qualified coach or medical advice. Use safeties or a spotter for heavy lifts, and stop if you feel pain.</p>
-  </div>
+</section>
+
+<!-- ============ NUTRITION ============ -->
+<section id="nutrition" class="view page" hidden>
+  <header class="topbar"><div><h1>Nutrition</h1><div class="daynav"><button class="iconbtn" id="dayPrev" aria-label="Previous day">‹</button><span id="dayLabel">Today</span><button class="iconbtn" id="dayNext" aria-label="Next day">›</button></div></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <div id="nutritionBody"></div>
+  <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="photoPick" accept="image/*" hidden>
+</section>
+
+<!-- ============ PROGRESS ============ -->
+<section id="progress" class="view page" hidden>
+  <header class="topbar"><div><h1>Progress</h1></div></header>
+  <div class="seg" role="tablist" id="progSeg"><button data-seg="workouts" class="on">Workouts</button><button data-seg="nutrition">Nutrition</button><button data-seg="body">Body</button></div>
+  <div id="progressBody"></div>
+</section>
+
+<!-- ============ PROFILE ============ -->
+<section id="profile" class="view page" hidden>
+  <header class="topbar"><div><h1>Profile</h1><p class="sub">Your targets, coach and data.</p></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <div id="profileBody"></div>
 </section>
 
 <!-- ============ TV VIEWER (runs on the TV) ============ -->
 <section id="tv" class="view tv" hidden>
   <div class="tv-media"><video id="tvVideo" playsinline muted autoplay></video><canvas id="tvCanvas"></canvas></div>
   <div class="tv-info">
-    <div class="tv-head"><div id="tvEx" class="tv-ex">RepVision</div><div id="tvMeta" class="tv-meta"></div></div>
+    <div class="tv-head"><div id="tvEx" class="tv-ex">Ritual</div><div id="tvMeta" class="tv-meta"></div></div>
     <div class="tv-count">
       <div class="ring tv-ring">
         <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track"/><circle id="tvArc" cx="50" cy="50" r="44" class="arc"/></svg>
@@ -149,19 +130,19 @@
   <div id="tvPR" class="tv-pr" hidden></div>
   <div id="tvConn" class="tv-conn">connecting…</div>
   <form id="tvJoin" class="tv-join" hidden>
-    <h2>RepVision Live</h2>
-    <p>Type the code shown in the <b>Live on TV</b> tab on your phone.</p>
+    <h2>Ritual Live</h2>
+    <p>Type the code shown under the TV icon in Ritual on your phone.</p>
     <input id="tvCodeInput" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
     <button class="btn" type="submit">Connect</button>
   </form>
 </section>
 
-<nav id="tabs" class="tabs">
-  <button data-view="home" class="on">Train</button>
-  <button data-view="history">History</button>
-  <button data-view="records">Records</button>
-  <button data-view="live">Live on TV</button>
-  <button data-view="settings">Settings</button>
+<nav id="tabs" class="tabs" hidden>
+  <button data-view="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5V20h-5.5v-5h-5v5H4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>Home</button>
+  <button data-view="workout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2M19 12h2M5 8v8M19 8v8M8 10v4M16 10v4M8 12h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Workout</button>
+  <button data-view="nutrition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8M9 3v6M16.5 3C14.6 3 14 6 14 9s1 4 2.5 4V21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>Nutrition</button>
+  <button data-view="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-6 4 3 7-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Progress</button>
+  <button data-view="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 20.5c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>Profile</button>
 </nav>
 
 <script type="module" src="app.js"></script>

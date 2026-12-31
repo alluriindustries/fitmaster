@@ -9,6 +9,8 @@ import * as Nut from './nutrition-ui.js';
 import * as Prog from './progress-ui.js';
 import * as Prof from './profile-ui.js';
 import * as Rec from './recovery-ui.js';
+import { keepAwake, allowSleep } from './awake.js';
+import { openSearch } from './search-ui.js';
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODELS = {
@@ -46,12 +48,13 @@ const W = {
 };
 /** The planned workout: exercises, the current one's set plan, and results. */
 const S = { id: null, list: [], idx: 0, plan: [], setIdx: 0, camOn: true, startedAt: 0, prs: [], improved: 0, prev: null };
-let landmarker = null, modelPromise = null, raf = null, lastVideoTime = -1, wakeLock = null, restTimer = null, countdownTimers = [];
+let landmarker = null, modelPromise = null, raf = null, lastVideoTime = -1, restTimer = null, countdownTimers = [];
 const cam = $('#cam'), overlay = $('#overlay');
 const def = () => C.EXERCISES[W.ex];
 
 // ---------- Shared context for the other screens ----------
-export const ctx = { show, coach, say, startPlanner: () => openPlanner(), startWorkout: (list) => startPlannedWorkout(list), renderTvButtons, openTvSheet, resetModel, loadText: (w, ex, u) => loadText(w, ex, u), refreshHome: () => current === 'home' && renderHome() };
+export const ctx = { show, coach, say, startPlanner: () => openPlanner(), startWorkout: (list) => startPlannedWorkout(list), renderTvButtons, openTvSheet, resetModel, loadText: (w, ex, u) => loadText(w, ex, u), refreshHome: () => current === 'home' && renderHome(),
+  inSession: () => current === 'session' && S.plan.length > 0, sessionList: () => S.list.slice(), addToSession, playRoutine: (r) => Rec.play(r, null), currentView: () => current, exIcon: (k) => exIcon(k) };
 
 function bests(ex, unit) {
   const out = {};
@@ -116,7 +119,7 @@ async function enterSession() {
   show('session');
   W.mode = 'idle'; W.prBanner = null;
   openExercise(0, true);
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+  keepAwake('session');
   if (S.camOn) { await startCamera(); if (W.stream) await loadModelUI(); }
   renderPanel();
   live.start();
@@ -356,6 +359,14 @@ function addSet() {
   S.plan.push({ no: S.plan.length + 1, type: 'working', prev: null, weight: last.result?.weight ?? last.weight, reps: last.result?.reps ?? last.reps, action: 'extra', note: 'Extra set' });
   loadSet(S.plan.length - 1);
 }
+/** Add an exercise to the workout in progress (from search, any time). */
+function addToSession(ex, next = false) {
+  if (S.list.includes(ex) && S.list.indexOf(ex) > S.idx) { toast(`${C.EXERCISES[ex].name} is already coming up.`); return; }
+  if (next) S.list.splice(S.idx + 1, 0, ex); else S.list.push(ex);
+  const sess = data.sessions.find((x) => x.id === S.id); if (sess) { sess.exercises = S.list.slice(); saveData(); }
+  renderQueue(); renderPanel(); updateHUD();
+  toast(`Added ${C.EXERCISES[ex].name} ${next ? 'as the next exercise' : 'to the end'}.`);
+}
 function nextExercise() {
   stopRest();
   if (S.idx + 1 < S.list.length) openExercise(S.idx + 1);
@@ -392,7 +403,7 @@ function finishWorkout() {
 }
 function closeSessionCamera() {
   W.stream?.getTracks().forEach((t) => t.stop()); W.stream = null; cam.srcObject = null;
-  try { wakeLock?.release(); } catch {}
+  allowSleep('session');
 }
 function endWorkoutEarly() {
   if (W.mode === 'lifting') { endSet(); return; }
@@ -600,6 +611,7 @@ function tvState() {
   return n ? ['on', `TV display: connected (${n} screen${n > 1 ? 's' : ''})`] : live.status === 'connecting' ? ['connecting', 'TV display: connecting'] : live.status === 'error' ? ['error', 'TV display: connection problem'] : ['off', 'TV display: not connected'];
 }
 function renderTvButtons() {
+  for (const b of $$('[data-search]')) if (!b.innerHTML) b.innerHTML = ICON.search;
   const [st, label] = tvState(), n = live.conns.size;
   for (const b of $$('[data-tv]')) {
     b.className = `${b.closest('.hud-top') ? 'round ' : ''}tvbtn ${st}`;
@@ -624,7 +636,7 @@ function openTvSheet() {
     renderTvButtons();
   });
 }
-document.addEventListener('click', (e) => { if (e.target.closest('[data-tv]')) openTvSheet(); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-tv]')) openTvSheet(); else if (e.target.closest('[data-search]')) { coach.unlock(); openSearch(ctx); } });
 
 // =====================================================================================
 // Home & Workout tabs
@@ -784,7 +796,6 @@ else {
   try { if (localStorage.getItem('ritual.migratedFrom') === 'repvision' && !localStorage.getItem('ritual.migrateNoted')) { toast('RepVision is now Ritual. Your history and records came with you.'); localStorage.setItem('ritual.migrateNoted', '1'); } } catch {}
 }
 setTimeout(() => $('#splash')?.classList.add('gone'), 350);
-document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && current === 'session') { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} } });
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => Prof.voicesChanged?.();
 // Test hook for automated checks with synthetic poses.
 window.__ritual = { W, S, handleFrame, beginSet, endSet, saveSet, show, data: () => data, startPlannedWorkout, openExercise, enterSession };

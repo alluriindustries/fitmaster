@@ -2,6 +2,7 @@
 import * as R from './routines.js';
 import { settings, saveSettings, data, saveData } from './store.js';
 import { $, esc, sheet, toast, ICON } from './ui.js';
+import { keepAwake, allowSleep } from './awake.js';
 
 let ctx;
 export function init(c) { ctx = c; }
@@ -94,6 +95,7 @@ export function play(routine, onDone) {
   if (!routine.items?.length) { toast('This routine has no moves.'); return; }
   Object.assign(P, { r: routine, i: 0, onDone, running: true, startedAt: Date.now(), completed: 0 });
   ctx.coach.unlock();
+  keepAwake('routine');
   ctx.show('routine');
   $('#rtTitle').textContent = routine.name; $('#rtKind').textContent = KIND_TITLE[routine.kind] || 'Routine';
   $('#rtPrev').innerHTML = ICON.prev; $('#rtNext').innerHTML = ICON.next;
@@ -149,6 +151,7 @@ function next() {
 }
 function finish(complete) {
   clearInterval(P.tick); cancelAnimationFrame(P.raf); P.running = false;
+  allowSleep('routine');
   const secs = Math.round((Date.now() - P.startedAt) / 1000);
   data.routinesDone.push({ date: new Date().toISOString(), kind: P.r.kind, name: P.r.name, moves: P.r.items.map((i) => i.id), secs, completed: P.completed, total: P.r.items.length });
   saveData();

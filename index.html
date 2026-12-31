@@ -22,14 +22,14 @@
 
 <!-- ============ HOME ============ -->
 <section id="home" class="view page" hidden>
-  <header class="topbar"><div><h1>Ritual</h1><p id="homeGreeting" class="sub"></p></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <header class="topbar"><div><h1>Ritual</h1><p id="homeGreeting" class="sub"></p></div><div class="hactions"><button class="searchbtn" data-search aria-label="Search exercises and routines" title="Search"></button><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></div></header>
   <div id="homeBody"></div>
   <button id="fab" class="fab" aria-label="Start a workout"><span class="ic"></span>Start</button>
 </section>
 
 <!-- ============ WORKOUT ============ -->
 <section id="workout" class="view page" hidden>
-  <header class="topbar"><div><h1>Workout</h1><p class="sub">Plan, warm up, train, recover.</p></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <header class="topbar"><div><h1>Workout</h1><p class="sub">Plan, warm up, train, recover.</p></div><div class="hactions"><button class="searchbtn" data-search aria-label="Search exercises and routines" title="Search"></button><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></div></header>
   <div id="workoutBody"></div>
 </section>
 
@@ -43,6 +43,7 @@
   <div class="hud-top">
     <button class="round" id="closeWorkout" aria-label="End workout">✕</button>
     <div class="titleblock"><div id="wSub" class="wsub"></div><div id="wTitle" class="wtitle"></div></div>
+    <button class="searchbtn round" data-search aria-label="Add an exercise" title="Add an exercise"></button>
     <button class="tvbtn round" data-tv aria-label="TV display" title="TV display"></button>
     <button class="round" id="flipCam" aria-label="Switch camera"></button>
   </div>
@@ -71,7 +72,7 @@
 
 <!-- ============ ROUTINE PLAYER (warm-up / stretch / breathing) ============ -->
 <section id="routine" class="view" hidden>
-  <div class="rt-top"><button class="round" id="rtClose" aria-label="Close">✕</button><div class="titleblock"><div id="rtKind" class="wsub"></div><div id="rtTitle" class="wtitle"></div></div><span id="rtCount" class="wsub"></span></div>
+  <div class="rt-top"><button class="round" id="rtClose" aria-label="Close">✕</button><div class="titleblock"><div id="rtKind" class="wsub"></div><div id="rtTitle" class="wtitle"></div></div><span id="rtCount" class="wsub"></span><button class="searchbtn" data-search aria-label="Search exercises and routines" title="Search"></button></div>
   <div class="rt-bar"><i id="rtProgress"></i></div>
   <div class="rt-stage"><canvas id="rtCanvas"></canvas><div id="rtBreath" class="breath" hidden><div class="bcircle"></div><b id="rtBreathText"></b></div></div>
   <div class="rt-info">
@@ -89,7 +90,7 @@
 
 <!-- ============ NUTRITION ============ -->
 <section id="nutrition" class="view page" hidden>
-  <header class="topbar"><div><h1>Nutrition</h1><div class="daynav"><button class="iconbtn" id="dayPrev" aria-label="Previous day">‹</button><span id="dayLabel">Today</span><button class="iconbtn" id="dayNext" aria-label="Next day">›</button></div></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <header class="topbar"><div><h1>Nutrition</h1><div class="daynav"><button class="iconbtn" id="dayPrev" aria-label="Previous day">‹</button><span id="dayLabel">Today</span><button class="iconbtn" id="dayNext" aria-label="Next day">›</button></div></div><div class="hactions"><button class="searchbtn" data-search aria-label="Search exercises and routines" title="Search"></button><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></div></header>
   <div id="nutritionBody"></div>
   <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
   <input type="file" id="photoPick" accept="image/*" hidden>
@@ -97,14 +98,14 @@
 
 <!-- ============ PROGRESS ============ -->
 <section id="progress" class="view page" hidden>
-  <header class="topbar"><div><h1>Progress</h1></div></header>
+  <header class="topbar"><div><h1>Progress</h1></div><div class="hactions"><button class="searchbtn" data-search aria-label="Search exercises and routines" title="Search"></button></div></header>
   <div class="seg" role="tablist" id="progSeg"><button data-seg="workouts" class="on">Workouts</button><button data-seg="nutrition">Nutrition</button><button data-seg="body">Body</button></div>
   <div id="progressBody"></div>
 </section>
 
 <!-- ============ PROFILE ============ -->
 <section id="profile" class="view page" hidden>
-  <header class="topbar"><div><h1>Profile</h1><p class="sub">Your targets, coach and data.</p></div><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></header>
+  <header class="topbar"><div><h1>Profile</h1><p class="sub">Your targets, coach and data.</p></div><div class="hactions"><button class="searchbtn" data-search aria-label="Search exercises and routines" title="Search"></button><button class="tvbtn" data-tv aria-label="TV display" title="TV display"></button></div></header>
   <div id="profileBody"></div>
 </section>
 
@@ -136,6 +137,8 @@
     <button class="btn" type="submit">Connect</button>
   </form>
 </section>
+
+<video id="keepAwake" class="keepawake" src="keepawake.mp4" playsinline muted loop preload="auto" aria-hidden="true"></video>
 
 <nav id="tabs" class="tabs" hidden>
   <button data-view="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5V20h-5.5v-5h-5v5H4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>Home</button>

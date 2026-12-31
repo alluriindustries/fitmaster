@@ -58,7 +58,7 @@ input[type=number] { width: 92px; background: var(--panel2); border: 1px solid v
 input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--accent); }
 
 /* ---------- workout ---------- */
-#workout { position: fixed; inset: 0; background: #000; overflow: hidden; }
+#session { position: fixed; inset: 0; background: #000; overflow: hidden; }
 .stage, .stage video, .stage canvas, .shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage video { object-fit: cover; }
 .mirror { transform: scaleX(-1); }
@@ -362,3 +362,19 @@ details summary { cursor: pointer; min-height: 32px; } details[open] summary { m
 .split { display: flex; height: 14px; border-radius: 7px; overflow: hidden; margin: 10px 0 6px; } .split i { display: block; height: 100%; }
 .hint { margin: 8px 0; }
 @media (min-width: 700px) { .grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+
+/* search + header actions */
+.hactions { display: flex; gap: 8px; flex: none; }
+.searchbtn { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.searchbtn svg { width: 20px; height: 20px; }
+.hud-top .searchbtn, .rt-top .searchbtn { background: rgba(0,0,0,.45); border: 0; }
+.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .filters .chipbtn { flex: none; }
+.sres { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; }
+.sres svg.pic { width: 40px; height: 40px; flex: none; }
+.sres .st { flex: 1; min-width: 0; } .sres .st b { display: block; } .sres .st .sub { display: block; font-size: 13px; }
+.sres .btn { min-height: 40px; padding: 0 12px; font-size: 14px; flex: none; }
+.keepawake { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; left: -10px; top: -10px; }
+
+.hud-top { gap: 8px; } .hud-top .titleblock { min-width: 0; }
+.hud-top .wtitle, .hud-top .wsub, .rt-top .wtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-top .titleblock { flex: 1; min-width: 0; }
